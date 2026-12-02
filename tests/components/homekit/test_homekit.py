@@ -584,6 +584,39 @@ async def test_homekit_entity_filter(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("mock_async_zeroconf")
+async def test_homekit_entity_exclude_entities(hass: HomeAssistant) -> None:
+    """Test excluding specific entities from HomeKit."""
+    entry = await async_init_integration(hass)
+
+    # Include all lights but exclude specific ones
+    entity_filter = generate_filter(["light"], [], [], ["light.excluded_1", "light.excluded_2"])
+    homekit = _mock_homekit(hass, entry, HOMEKIT_MODE_BRIDGE, entity_filter)
+
+    homekit.bridge = Mock()
+    homekit.bridge.accessories = {}
+    
+    # Create test entities
+    hass.states.async_set("light.included", "on")
+    hass.states.async_set("light.excluded_1", "on")
+    hass.states.async_set("light.excluded_2", "on")
+    hass.states.async_set("light.another_included", "on")
+    hass.states.async_set("switch.some_switch", "on")
+
+    filtered_states = await homekit.async_configure_accessories()
+    
+    # Verify included lights are present
+    assert hass.states.get("light.included") in filtered_states
+    assert hass.states.get("light.another_included") in filtered_states
+    
+    # Verify excluded lights are not present
+    assert hass.states.get("light.excluded_1") not in filtered_states
+    assert hass.states.get("light.excluded_2") not in filtered_states
+    
+    # Verify entities from other domains are not included
+    assert hass.states.get("switch.some_switch") not in filtered_states
+
+
+@pytest.mark.usefixtures("mock_async_zeroconf")
 async def test_homekit_entity_glob_filter(hass: HomeAssistant) -> None:
     """Test the entity filter."""
     entry = await async_init_integration(hass)
